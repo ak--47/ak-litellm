@@ -5,7 +5,7 @@
 
 A drop-in replacement for [`ak-claude`](https://github.com/ak--47/ak-claude) and [`ak-gemini`](https://github.com/ak--47/ak-gemini) that routes every call through a [LiteLLM](https://github.com/BerriAI/litellm) gateway.
 
-One bearer key. 19 models across Anthropic, Google, OpenAI, DeepSeek, Zhipu, Moonshot and Alibaba. Gateway-authoritative cost on every non-streaming call.
+One bearer key. Models across Anthropic, Google, OpenAI, DeepSeek, Zhipu, Moonshot and Alibaba. `listModels()` returns the current set. Gateway-authoritative cost on every non-streaming call.
 
 **Drop-in means drop-in.** Change the import line. Change nothing else.
 
@@ -209,7 +209,7 @@ against your gateway.
 | **Web search** | All three vendors, one option. Anthropic server tool, Gemini `googleSearch`, OpenAI via `/v1/responses`. |
 | **Assistant prefill** | Put words in the model's mouth. Three distinct behaviours across models; the wrapper handles all three. |
 | **1M-token context** | Every model except `claude-haiku-4-5` (200k). |
-| **Reasoning** | `effort` from `minimal` to `max` on 18 of 19 models. |
+| **Reasoning** | `effort` from `minimal` to `max` on every model with `supportsReasoning` in `models.js`. |
 | **Structured output** | `response_format.json_schema`, plus local validation and retry. |
 | **Vision and PDF input** | Gated per model — a PDF is skipped with a warning rather than 400'ing. |
 
@@ -220,7 +220,7 @@ against your gateway.
 | Prompt caching on `claude-haiku-4-5`, `gemini-*`, `gpt-*` | Accepted and ignored upstream. **The gateway's own `supports_prompt_caching` flag says `true` for all of them and is wrong** — this package uses a measured list instead. |
 | Cost header on streams | `x-litellm-response-cost` is absent on streaming responses, so streamed calls report `costSource: 'estimated'`. |
 | **Batch API** | `/v1/batches` works, but `POST /v1/files` returns `files_settings is not set`. No input file, no job. One line of gateway config away; `BatchTransformer` throws with the exact remedy. |
-| Embeddings, image generation | All 19 gateway models are `mode: chat`. No deployment of either kind exists. |
+| Embeddings, image generation | Every gateway model is `mode: chat`. No deployment of either kind exists. |
 | `AgentQuery` | Needs the Claude Agent SDK against Anthropic directly. |
 | Explicit context caching, safety settings, service tiers | No gateway equivalent. Accepted, warned once, ignored. |
 | Spend introspection | `/key/info` and `/spend/logs` return 403; the key is scoped to `llm_api_routes`. |
@@ -430,8 +430,8 @@ Retired sibling-package model ids resolve to their live successors: `gemini-3.7-
 ```javascript
 import { listModels, getModelInfo } from 'ak-litellm';
 
-listModels();                               // 19 general-purpose ids
-listModels({ includeIntegration: true });   // 21, including team-scoped `advisor` and `executor`
+listModels();                               // general-purpose ids
+listModels({ includeIntegration: true });   // plus team-scoped ids such as `advisor` and `executor`
 getModelInfo('claude-sonnet-5');            // context window, upstream model, capability flags
 ```
 
