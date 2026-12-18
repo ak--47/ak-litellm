@@ -8,7 +8,7 @@ Guidance for Claude Code when working in `ak-litellm`.
 
 **The one design constraint: it is a drop-in.** An app that imports `ak-claude` or `ak-gemini` must run unchanged after swapping only the import line. Every decision in this package follows from that. Before changing anything, ask whether the change breaks a sibling-package caller.
 
-This package is developed inside the private `ak-ai-wrappers` workspace alongside its three sibling packages. If you are working there, read the workspace root `CLAUDE.md` and the design spec at `docs/superpowers/specs/2026-09-08-ak-litellm-design.md` first — the spec holds the raw live-probe results this package is built on. Neither file ships in this repo. Everything you need to work on the package standalone is here.
+This package is developed alongside its sibling packages (ak-claude, ak-gemini, ak-gpt, ak-jev) and the private `ak-ai-wrappers` shared-context repo. In a sibling checkout of ak-ai-wrappers, if present, read its `CLAUDE.md` and the design spec at `docs/superpowers/specs/2026-09-08-ak-litellm-design.md` first — the spec holds the raw live-probe results this package is built on. Neither file ships in this repo. Everything you need to work on the package standalone is here.
 
 If a gateway behavior surprises you, check the "Things that will bite you" section below before changing code. Most surprises are upstream facts with a test already asserting them.
 
@@ -18,28 +18,28 @@ If a gateway behavior surprises you, check the "Things that will bite you" secti
 
 ### File structure
 
-| File | Lines | Role |
-|---|---|---|
-| `base.js` | 1064 | `BaseLiteLLM`. Request building, sampling/reasoning gating, usage accounting, cost resolution, history, streaming plumbing. |
-| `compat.js` | 564 | The drop-in alias layer. `normalizeOptions()` plus the helpers it uses. |
-| `models.js` | 382 | Generated pricing table, model info, aliases, `resolvePricing`, `computeCost`. |
-| `client.js` | 231 | Transport. Client construction, header parsing, error mapping, health check. |
-| `capabilities.js` | ~330 | What each model can do. Measured lists that override two wrong gateway flags. |
-| `responses.js` | ~135 | The `/v1/responses` adapter, for OpenAI web search only. |
-| `unsupported.js` | 62 | `Embedding`, `ImageGenerator`, `AgentQuery` — constructors throw. |
-| `transformer.js` | 443 | JSON transformation with few-shot, validation, retry. |
-| `chat.js` | 109 | Multi-turn text. |
-| `message.js` | 244 | Stateless one-off, structured output, validation retry. |
-| `tool-agent.js` | 392 | Agent over caller-supplied tools. |
-| `code-agent.js` | 1146 | Six-tool coding agent. |
-| `rag-agent.js` | 343 | Context-injection Q&A. |
-| `json-helpers.js` | 453 | `extractJSON`, `attemptJSONRecovery`, `validateSchema`. |
-| `index.js` | 98 | Public surface. |
-| `cli.js` | 64 | Interactive chat, `--models`. |
-| `types.d.ts` | 843 | The full typed surface. |
-| `scripts/refresh-pricing.mjs` | 95 | Regenerates the `models.js` table from `GET /model/info`. |
+| File | Role |
+|---|---|
+| `base.js` | `BaseLiteLLM`. Request building, sampling/reasoning gating, usage accounting, cost resolution, history, streaming plumbing. |
+| `compat.js` | The drop-in alias layer. `normalizeOptions()` plus the helpers it uses. |
+| `models.js` | Generated pricing table, model info, aliases, `resolvePricing`, `computeCost`. |
+| `client.js` | Transport. Client construction, header parsing, error mapping, health check. |
+| `capabilities.js` | What each model can do. Measured lists that override two wrong gateway flags. |
+| `responses.js` | The `/v1/responses` adapter, for OpenAI web search only. |
+| `unsupported.js` | `Embedding`, `ImageGenerator`, `AgentQuery` — constructors throw. |
+| `transformer.js` | JSON transformation with few-shot, validation, retry. |
+| `chat.js` | Multi-turn text. |
+| `message.js` | Stateless one-off, structured output, validation retry. |
+| `tool-agent.js` | Agent over caller-supplied tools. |
+| `code-agent.js` | Six-tool coding agent. |
+| `rag-agent.js` | Context-injection Q&A. |
+| `json-helpers.js` | `extractJSON`, `attemptJSONRecovery`, `validateSchema`. |
+| `index.js` | Public surface. |
+| `cli.js` | Interactive chat, `--models`. |
+| `types.d.ts` | The full typed surface. |
+| `scripts/refresh-pricing.mjs` | Regenerates the `models.js` table from `GET /model/info`. |
 
-Tests: `tests/unit/` (offline, 117 tests) and `tests/live/` (gated, 16 tests).
+Tests: `tests/unit/` (offline) and `tests/live/` (gated).
 
 ### Class hierarchy
 
@@ -194,7 +194,7 @@ Run from this directory, or with `npm --prefix`.
 ```bash
 npm run typecheck        # tsc --noEmit — fast, free, the default check
 npm run build:cjs        # esbuild → index.cjs
-npm test                 # unit suite, offline, no spend
+npm test                 # memory cap check + unit suite, offline, no spend
 npm run test:live        # LITELLM_LIVE=1, real spend, under a cent
 npm run refresh-pricing  # regenerate the models.js table from GET /model/info
 npm run probe-capabilities          # free: roster + routes drift check
@@ -214,6 +214,29 @@ Plain `npx jest` fails on ESM.
 
 ---
 
+## Memory
+
+**[MEMORY.md](MEMORY.md)** at the repo root is the running log of
+shipped work and decisions. Newest first. Read it before you change
+behavior that a past decision set, or when a task refers to earlier
+work. Update it every time you ship: what shipped, what was decided,
+what broke and how it was fixed. Open `memory-archive/` only when a
+task needs history older than the live file.
+
+**MEMORY.md is capped at 5,000 words, and an entry is an index, not a
+record** — date, what shipped or was decided, and a link to the spec,
+deliverable, or plan carrying the real detail. Every agent that reads
+it pays for its size, so a long entry means something didn't get
+written into the right file. When the file passes 5,000 words, sweep
+it: promote anything durable out of the entries about to leave, then
+move whole entries verbatim, oldest first, into
+`memory-archive/YYYY-MM.md`. Archived entries are never edited or
+rewritten — history moves, it doesn't get summarised.
+
+`scripts/check-memory-cap.mjs` enforces the cap; it runs in `npm test` (`npm run check:memory` alone). `scripts/` is not in the `files` array and is not published.
+
+---
+
 ## Environment
 
 | Variable | Purpose |
@@ -230,7 +253,7 @@ Plain `npx jest` fails on ESM.
 
 ## Testing strategy
 
-**Unit (`tests/unit/`, 153 tests, default `npm test`).** Fully offline. `_harness.js` mocks the `openai` module with `jest.unstable_mockModule`, so no code path can reach the network. Import the harness statically, then `await setup()` to dynamic-import `index.js`.
+**Unit (`tests/unit/`, default `npm test`).** Fully offline. `_harness.js` mocks the `openai` module with `jest.unstable_mockModule`, so no code path can reach the network. Import the harness statically, then `await setup()` to dynamic-import `index.js`.
 
 - `compat.test.js` — the alias layer, warn-once semantics, gating tables
 - `pricing.test.js` — table completeness, aliases, intro windows, `computeCost`
@@ -238,7 +261,7 @@ Plain `npx jest` fails on ESM.
 - `consumer-fixes.test.js` — the regression suites ported from `ak-claude` and `ak-gemini`
 - `capabilities.test.js` — caching gate and cost math, prefill modes, gating, transports
 
-**Live (`tests/live/`, 24 tests).** Gated on `LITELLM_LIVE=1`. Uses `claude-haiku-4-5` with low caps, tracks its own spend, prints the total, and asserts it stayed under $0.50. Every gateway limitation in this file has a test there, so gateway drift breaks a test rather than a consumer's app.
+**Live (`tests/live/`).** Gated on `LITELLM_LIVE=1`. Uses `claude-haiku-4-5` with low caps, tracks its own spend, prints the total, and asserts it stayed under $0.50. Every gateway limitation in this file has a test there, so gateway drift breaks a test rather than a consumer's app.
 
 **Drop-in proofs.** `scratch-dropin-claude.mjs` and `scratch-dropin-gemini.mjs` are sibling-package application code with one changed import each. Run them after any change to `compat.js`, `base.js` or a class constructor. They throw on the first missing field rather than logging a soft warning.
 
